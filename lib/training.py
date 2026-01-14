@@ -14,15 +14,16 @@ from .base import *
 
 logger = logging.getLogger()
 
-def draw_confusion_matrix(confusion_matrix, labels):
+def draw_confusion_matrix(confusion_matrix, labels, model_name):
+    from time import time
     confusion_matrix = confusion_matrix.astype(np.float32) / confusion_matrix.sum(axis = 1)[:, None]
     dataframe = pd.DataFrame(confusion_matrix, labels, labels)
     ax = sn.heatmap(dataframe, annot = True, cmap = "flare")
     
     ax.set_xlabel('Predicted')
     ax.set_ylabel('True')
-    plt.show()
-    print(dataframe)
+    plt.savefig(f"confusion_matrix/{model_name}_{int(time())}.png", dpi = 200)
+    # print(dataframe)
 
 def epoch_training(epoch : int, model : nn.Module, data : DataLoader, criterion, optimizer, label_count):
     model.train()
@@ -41,6 +42,7 @@ def epoch_training(epoch : int, model : nn.Module, data : DataLoader, criterion,
         inputs, labels = data
         inputs = inputs.to(device)
         labels = labels.to(device)
+        # labels = torch.argmax(labels, dim = 1)
         
         optimizer.zero_grad()
         
@@ -50,7 +52,6 @@ def epoch_training(epoch : int, model : nn.Module, data : DataLoader, criterion,
         # ~~,' ,|,'_'~~
         loss = criterion(outputs, labels)
         loss.backward()
-        running_loss += loss.item()
         
         # Back Propagation
         optimizer.step()
@@ -88,7 +89,7 @@ def epoch_evaluation(epoch : int, model : nn.Module, data : DataLoader, criterio
             inputs, labels = d
             inputs = inputs.to(device)
             labels = labels.to(device)
-
+            
             # Get output
             outputs = model(inputs)
             loss = criterion(outputs, labels)
@@ -109,7 +110,7 @@ def epoch_evaluation(epoch : int, model : nn.Module, data : DataLoader, criterio
         "confusion_matrix" : confusion_matrix.compute().detach().cpu().numpy(),
     }
 
-def standardized_training(model : nn.Module, dataset : CustomDataset, epoch_count : int, label_count : int, labels : list, batch_size : int = 64, shuffle : bool = True):
+def standardized_training(model : nn.Module, model_name : str, dataset : CustomDataset, epoch_count : int, label_count : int, labels : list, batch_size : int = 64, shuffle : bool = True):
     model.to(torch.device(get_device()))
     
     criterion = nn.CrossEntropyLoss()
@@ -124,7 +125,7 @@ def standardized_training(model : nn.Module, dataset : CustomDataset, epoch_coun
     train_loader = DataLoader(train_dataset, batch_size = batch_size, shuffle = shuffle)
     eval_loader = DataLoader(eval_dataset, batch_size = batch_size, shuffle = False)
     
-    logger.info("Training begin.")
+    logger.info(f"Training begin (model: {model_name}):")
     final_accuracy = 0.0
     max_accuracy = 0.0
     confusion_matrix = None
@@ -158,4 +159,5 @@ def standardized_training(model : nn.Module, dataset : CustomDataset, epoch_coun
         logger.info(f"(Max) Accuracy: {max_accuracy * 100:.04f}%")
     
     # display confusion matrix
-    draw_confusion_matrix(confusion_matrix, labels)
+    draw_confusion_matrix(confusion_matrix, labels, model_name)
+    return max_accuracy

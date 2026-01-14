@@ -14,7 +14,8 @@ class CustomDataset(Dataset):
         
         for idx, data in df.iterrows():
             self.images.append(data.iloc[0])
-            self.labels.append(data.iloc[1:])
+            self.labels.append(data.iloc[1])
+        
         self.transform = transform
         self.label_transform = label_transform
     
@@ -24,7 +25,7 @@ class CustomDataset(Dataset):
     def __getitem__(self, idx):
         img_path = self.images[idx]
         image = Image.open(img_path).convert("RGB")
-        label = self.labels[idx].astype(np.float32).to_numpy()
+        label = self.labels[idx]
         
         if self.transform:
             image = self.transform(image)

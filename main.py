@@ -34,7 +34,6 @@ label_count = 0
 data = {}
 labels = []
 labelling = []
-to_csv = []
 
 def scan_folder(label : str, path : str):
     global labelling
@@ -52,11 +51,7 @@ def scan():
 
 def transfer():
     global labelling
-    for row in labelling:
-        path_file     = [row[0]]
-        label_columns = [(1.0 if i == row[1] else 0.0) for i in range(label_count)]
-        to_csv.append(path_file + label_columns)
-    csv = pd.DataFrame(to_csv)
+    csv = pd.DataFrame(labelling)
     csv.to_csv(f"data/{dataset_name}/data.csv", index = False)
 
 def label_counting():
@@ -84,12 +79,32 @@ logger.info(f"Cuda? {is_available()}")
 import torchvision.transforms as tf
 import torchvision.transforms.v2 as tfv2
 
-transformation = tf.Compose([
+base = tf.Compose([
+    tf.Resize(256),
+    tf.CenterCrop(256),
+    tf.ToTensor(),
+])
+
+augmented_rotation = tf.Compose([
+    tf.Resize(256),
+    tf.CenterCrop(256),
+    tf.RandomRotation(10),
+    tf.ToTensor(),
+])
+
+augmented_perspective = tf.Compose([
+    tf.Resize(256),
+    tf.CenterCrop(256),
+    tf.RandomPerspective(),
+    tf.ToTensor(),
+])
+
+augmented_both = tf.Compose([
     # tfv2.ToDtype(torch.float32, scale = True),
     tf.Resize(256),
     tf.CenterCrop(256),
-    # tf.RandomRotation(10),
-    # tf.RandomPerspective(),
+    tf.RandomRotation(10),
+    tf.RandomPerspective(),
     # tf.Normalize(mean = [0.5, 0.5, 0.5], std = [0.5, 0.5, 0.5]),
     tf.ToTensor(),
 ])
@@ -100,37 +115,25 @@ import matplotlib.pyplot as plt
 from PIL import Image
 
 logger.info("Creating dataset.")
-dataset = dl.CustomDataset(f"data/{dataset_name}/data.csv", transformation)
+base_dataset = dl.CustomDataset(f"data/{dataset_name}/data.csv", base)
+augmented_rotation_dataset = dl.CustomDataset(f"data/{dataset_name}/data.csv", augmented_rotation)
+augmented_perspective_dataset = dl.CustomDataset(f"data/{dataset_name}/data.csv", augmented_perspective)
+augmented_both_dataset = dl.CustomDataset(f"data/{dataset_name}/data.csv", augmented_both)
 
-logger.debug(dataset)
-
-def validation():
-    i = 0
-    counter = [0 for i in range(label_count)]
-    for image, label in dataset:
-        lbl = ""
-        for idx, val in enumerate(label):
-            if val == 1.0:
-                counter[idx] += 1
-                lbl = labels[idx]
-        image = tf.ToPILImage()(image)
-        if not os.path.isdir(f"test_data/{dataset_name}/{lbl}"):
-            os.mkdir(f"test_data/{dataset_name}/{lbl}")
-        image.save(f"test_data/{dataset_name}/{lbl}/{i}.jpg")
-        i += 1
-    plt.bar(labels, counter)
-    plt.show()
-
-# validation()
+# logger.debug(dataset)
 
 # model
 from lib import models as mdl
 
 logger.info("Creating model.")
-test_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64], [256, 64, label_count])
+base_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64, 128], [128, 64, label_count], padding = 1)
+rotate_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64, 128], [128, 64, label_count], padding = 1)
+perspective_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64, 128], [128, 64, label_count], padding = 1)
+augmented_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64, 128], [128, 64, label_count], padding = 1)
 # test_model = mdl.BaseSoftmaxMLP([256 * 256 * 3, 128, 128, label_count])
+# test_model = mdl.BaseSoftmaxConvNN([3, 8, 16, 32, 64], [256, 64, label_count])
 
-logger.debug(test_model)
+logger.debug(base_model)
 
 # training
 from lib import training as tr
@@ -140,4 +143,13 @@ logger.info(f"Using device: {get_device()}")
 torch.device(get_device())
 
 logger.info("Initialize training.")
-tr.standardized_training(test_model, dataset, 10, label_count, labels, batch_size = 128)
+base_accuracy        = tr.standardized_training(base_model       , "base_deep_model"            , base_dataset                 , 10, label_count, labels, batch_size = 128)
+rotate_accuracy      = tr.standardized_training(rotate_model     , "img_rotated_deep_model"     , augmented_rotation_dataset   , 10, label_count, labels, batch_size = 128)
+perspective_accuracy = tr.standardized_training(perspective_model, "img_perspectived_deep_model", augmented_perspective_dataset, 10, label_count, labels, batch_size = 128)
+augmented_accuracy   = tr.standardized_training(augmented_model  , "img_augmented_deep_model"   , augmented_both_dataset       , 10, label_count, labels, batch_size = 128)
+
+print("Accuracy:")
+print(f"\tBase Deep Model                  : {base_accuracy * 100:.04}%")
+print(f"\tImage Rotated Deep Model         : {rotate_accuracy * 100:.04}%")
+print(f"\tImage Perspectived Deep Model    : {perspective_accuracy * 100:.04}%")
+print(f"\tImage Augmented (Both) Deep Model: {augmented_accuracy * 100:.04}%")

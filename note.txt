@@ -1,0 +1,8 @@
+Augmented (rotate + perspective)
+    60.2605%
+
+Augmented (rotate)
+
+Augmented (perspective)
+
+Vanilla
